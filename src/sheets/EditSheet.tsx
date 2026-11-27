@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import {
   CaretLeft,
   CaretRight,
@@ -42,16 +42,29 @@ export function EditSheet({ initial }: { initial: Draft }) {
   const { settings } = useStore();
   const [d, setD] = useState(initial);
   const [warning, setWarning] = useState<SleepWarning | null>(null);
+  // The field's value before its clock was typed in, until the time is set some
+  // other way. A wheel picker sets hours and minutes one at a time, and a time
+  // on the way that lies in the future means the day before (typedTime).
+  // Counted from here, that does not stick.
+  const typedFrom = useRef<{ field: Draft['field']; from: number } | null>(null);
   const now = clockNow();
 
   const update = (next: Draft) => {
     setD(next);
     setWarning(null);
   };
-  const setTime = (v: number) => update({ ...d, [d.field]: v });
+  const setTime = (v: number) => {
+    typedFrom.current = null;
+    update({ ...d, [d.field]: v });
+  };
   const save = (draft: Draft, force = false) => setWarning(ui.saveDraft(draft, force));
 
   const sel = d[d.field];
+  const typeTime = (minutes: number) => {
+    const from = typedFrom.current?.field === d.field ? typedFrom.current.from : (sel ?? clockNow());
+    typedFrom.current = { field: d.field, from };
+    update({ ...d, [d.field]: typedTime(from, minutes, clockNow()) });
+  };
   const color = TYPES.find((t) => t.type === d.type)!.color;
   const types = TYPES.filter(
     (t) => (t.type !== 'feed' || settings.feedMode !== 'Flaska') && (t.type !== 'bottle' || settings.feedMode !== 'Amning'),
@@ -134,7 +147,7 @@ export function EditSheet({ initial }: { initial: Draft }) {
           type="time"
           aria-label="Klockslag"
           value={sel !== null ? hm(sel) : ''}
-          onChange={(e) => e.target.value && setTime(typedTime(sel ?? clockNow(), parseHM(e.target.value), clockNow()))}
+          onChange={(e) => e.target.value && typeTime(parseHM(e.target.value))}
         />
       </div>
 
